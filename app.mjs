@@ -1,4 +1,4 @@
-import { Game, LEVELS, STEP_SECONDS } from './engine.mjs?v=4';
+import { Game, LEVELS, STEP_SECONDS } from './engine.mjs?v=5';
 import { createRenderer } from './renderer.mjs?v=3';
 
 const game = new Game();
@@ -52,7 +52,6 @@ let interfaceKey = '';
 let soundOn = false;
 let audioContext;
 let clockText = '';
-let recordingIncomplete = false;
 let newRecord = false;
 const progressCookie = 'past_shift_progress_v1';
 const savedTimes = readTimes();
@@ -181,7 +180,7 @@ function updateInterface() {
   updateReadout();
   const status = stateName();
   const { stage } = game;
-  const key = [game.levelIndex, status, stage, recordingIncomplete].join('|');
+  const key = [game.levelIndex, status, stage].join('|');
   if (key === interfaceKey) return;
   interfaceKey = key;
 
@@ -206,7 +205,7 @@ function updateInterface() {
     objective.state.textContent = won ? 'Done' : locked ? 'Recorded' : active ? 'Current' : 'Waiting';
   }
 
-  const recording = stage < game.level.recordings.length;
+  const recording = game.isRecording;
   let title = recording ? `Record Echo ${shift}.` : 'Bring the city back.';
   let description = recording
     ? 'Your next shift will replay this recording.'
@@ -217,11 +216,6 @@ function updateInterface() {
 
   if (playing) {
     action = recording ? 'Lock echo' : 'Restore power';
-    if (recordingIncomplete) {
-      title = 'Recording incomplete.';
-      description = 'You can keep moving or retry this shift.';
-      short = 'Recording incomplete.';
-    }
   } else if (status === 'paused') {
     title = 'Shift paused.';
     description = 'Resume to pick up where you left off.';
@@ -279,18 +273,11 @@ function syncAction(sound) {
 function act() {
   switch (stateName()) {
     case 'ready':
-      recordingIncomplete = false;
       game.start();
       syncAction('start');
       break;
     case 'playing':
-      if (game.commit()) {
-        recordingIncomplete = false;
-        syncAction('lock');
-      } else if (game.stage < game.level.recordings.length) {
-        recordingIncomplete = true;
-        updateInterface();
-      }
+      if (game.commit()) syncAction('lock');
       break;
     case 'paused':
       paused = false;
@@ -307,7 +294,6 @@ function act() {
 
 function retry(stage = game.stage) {
   paused = false;
-  recordingIncomplete = false;
   game.retry(stage);
   syncAction();
 }
@@ -315,7 +301,6 @@ function retry(stage = game.stage) {
 function reset() {
   paused = false;
   newRecord = false;
-  recordingIncomplete = false;
   game.reset();
   syncAction();
 }
@@ -325,7 +310,6 @@ function selectLevel(index) {
   game.selectLevel(index);
   paused = false;
   newRecord = false;
-  recordingIncomplete = false;
   clockText = '';
   updateLevels();
   syncAction();

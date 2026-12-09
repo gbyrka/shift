@@ -26,7 +26,7 @@ export const LEVEL = {
     {x: 349, y: 243, width: 29, height: 91, label: 'A', requires: [0]},
     {x: 658, y: 345, width: 29, height: 93, label: 'B', requires: [0, 1]},
   ],
-  recordings: [{steps: [{pad: 0}]}, {steps: [{pad: 1}], gates: [0]}],
+  autoLockPads: [0, 1],
   relayRequires: [0, 1],
   walls: [
     wall(349, 0, 29, 243, 'barrier'),
@@ -87,7 +87,7 @@ export const LEVELS = [
     pads: [pad(226, 158), pad(220, 452), pad(744, 176)],
     relay: {x: 959, y: 307, radius: 32},
     gates: handoffGates,
-    recordings: [{steps: [{pad: 0, hold: 1.8}, {pad: 1}]}, {steps: [{pad: 2}], gates: [0, 1]}],
+    autoLockPads: [1, 2],
     relayRequires: [1, 2],
     walls: districtWalls(handoffGates, [
       [69, 72, 81, 118], [61, 381, 104, 151],
@@ -107,10 +107,7 @@ export const LEVELS = [
     pads: [pad(226, 158), pad(220, 452), pad(436, 375), pad(463, 148)],
     relay: {x: 962, y: 225, radius: 32},
     gates: synchronyGates,
-    recordings: [
-      {steps: [{pad: 0, hold: 1.8}, {pad: 1}]},
-      {steps: [{pad: 2, hold: 1.8}, {pad: 3}], gates: [0]},
-    ],
+    autoLockPads: [1, 3],
     relayRequires: [1, 3],
     walls: districtWalls(synchronyGates, [
       [70, 74, 81, 100], [59, 382, 108, 151],
@@ -160,25 +157,8 @@ export class Game {
     return (this.recordedFrames.reduce((total, frame) => total + frame, this.frame)) * STEP_SECONDS;
   }
 
-  get targetPad() {
-    return this.level.recordings[this.stage]?.steps[this.routeStep].pad ?? null;
-  }
-
-  get holdProgress() {
-    return this.holdFrames * STEP_SECONDS;
-  }
-
-  get targetProgress() {
-    const hold = this.level.recordings[this.stage]?.steps[this.routeStep].hold;
-    return hold ? Math.min(1, this.holdProgress / hold) : 0;
-  }
-
-  get canCommit() {
-    const recording = this.level.recordings[this.stage];
-    return this.status === 'playing' && Boolean(recording &&
-      this.routeStep === recording.steps.length - 1 &&
-      (recording.gates ?? []).every(index => this.crossedGates[index]) &&
-      containsPoint(this.level.pads[this.targetPad], this.player));
+  get isRecording() {
+    return this.stage < this.level.autoLockPads.length;
   }
 
   reset() {
@@ -196,8 +176,6 @@ export class Game {
     this.player = {...this.level.spawn};
     this.playerTrail = [this.player];
     this.crossedGates = this.level.gates.map(() => false);
-    this.routeStep = 0;
-    this.holdFrames = 0;
     this.updateGhosts();
     this.updateCircuits();
   }
@@ -229,24 +207,11 @@ export class Game {
     this.openGates = this.level.gates.map(gate => gate.requires.every(index => this.activePads[index]));
   }
 
-  updateRoute() {
+  updateCrossedGates() {
     this.level.gates.forEach((gate, index) => {
       // Each gate is the only opening in a wall spanning the whole district.
       if (this.player.x - PLAYER_RADIUS >= gate.x + gate.width) this.crossedGates[index] = true;
     });
-
-    const step = this.level.recordings[this.stage]?.steps[this.routeStep];
-    if (!step?.hold) return;
-    if (!containsPoint(this.level.pads[step.pad], this.player)) {
-      this.holdFrames = 0;
-      return;
-    }
-
-    this.holdFrames += 1;
-    if (this.holdProgress >= step.hold) {
-      this.routeStep += 1;
-      this.holdFrames = 0;
-    }
   }
 
   move(input) {
@@ -277,23 +242,25 @@ export class Game {
     this.updateGhosts();
     this.updateCircuits();
     this.move(input);
-    this.updateRoute();
+    this.updateCrossedGates();
     this.updateCircuits();
     this.playerTrail.push(this.player);
 
-    if (this.stage === this.level.recordings.length && this.crossedGates.every(Boolean) &&
+    if (!this.isRecording && this.crossedGates.every(Boolean) &&
         this.level.relayRequires.every(index => this.activePads[index]) &&
         containsPoint(this.level.relay, this.player)) {
       this.status = 'won';
-    } else if (this.frame === this.shiftFrames && !this.commit()) {
-      this.status = 'timeout';
+    } else if (this.frame === this.shiftFrames) {
+      const pad = this.level.pads[this.level.autoLockPads[this.stage]];
+      if (pad && containsPoint(pad, this.player)) this.commit();
+      else this.status = 'timeout';
     }
   }
 
   commit() {
-    if (!this.canCommit) return false;
+    if (this.status !== 'playing' || !this.isRecording) return false;
 
-    // The operator stays at the pad for the remaining frames of this recording.
+    // The operator stays at the final position for the rest of the replay.
     const remaining = this.shiftFrames + 1 - this.playerTrail.length;
     this.traces.push(this.playerTrail.concat(Array(remaining).fill(this.player)));
     this.recordedFrames.push(this.frame);
