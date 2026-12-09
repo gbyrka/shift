@@ -1,4 +1,4 @@
-import { Game, LEVELS, STEP_SECONDS } from './engine.mjs?v=3';
+import { Game, LEVELS, STEP_SECONDS } from './engine.mjs?v=4';
 import { createRenderer } from './renderer.mjs?v=3';
 
 const game = new Game();
@@ -219,7 +219,7 @@ function updateInterface() {
     action = recording ? 'Lock echo' : 'Restore power';
     if (recordingIncomplete) {
       title = 'Recording incomplete.';
-      description = 'Keep exploring while there’s still time.';
+      description = 'You can keep moving or retry this shift.';
       short = 'Recording incomplete.';
     }
   } else if (status === 'paused') {

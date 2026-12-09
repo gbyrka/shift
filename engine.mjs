@@ -18,8 +18,8 @@ export const LEVEL = {
   height: 600,
   spawn: {x: 112, y: 302},
   pads: [
-    {x: 244, y: 143, radius: 28, label: 'A', owner: 0},
-    {x: 534, y: 465, radius: 28, label: 'B', owner: 1},
+    {x: 244, y: 143, radius: 28},
+    {x: 534, y: 465, radius: 28},
   ],
   relay: {x: 920, y: 173, radius: 32},
   gates: [
@@ -28,7 +28,6 @@ export const LEVEL = {
   ],
   recordings: [{steps: [{pad: 0}]}, {steps: [{pad: 1}], gates: [0]}],
   relayRequires: [0, 1],
-  sharedPads: true,
   walls: [
     wall(349, 0, 29, 243, 'barrier'),
     wall(349, 334, 29, 266, 'barrier'),
@@ -44,8 +43,8 @@ export const LEVEL = {
   ],
 };
 
-function pad(x, y, label, owner) {
-  return {x, y, radius: 28, label, owner};
+function pad(x, y) {
+  return {x, y, radius: 28};
 }
 
 function gate(x, y, height, label, requires) {
@@ -85,7 +84,7 @@ export const LEVELS = [
     width: LEVEL.width,
     height: LEVEL.height,
     spawn: LEVEL.spawn,
-    pads: [pad(226, 158, 'A1', 0), pad(220, 452, 'A2', 0), pad(744, 176, 'B', 1)],
+    pads: [pad(226, 158), pad(220, 452), pad(744, 176)],
     relay: {x: 959, y: 307, radius: 32},
     gates: handoffGates,
     recordings: [{steps: [{pad: 0, hold: 1.8}, {pad: 1}]}, {steps: [{pad: 2}], gates: [0, 1]}],
@@ -105,7 +104,7 @@ export const LEVELS = [
     width: LEVEL.width,
     height: LEVEL.height,
     spawn: LEVEL.spawn,
-    pads: [pad(226, 158, 'A1', 0), pad(220, 452, 'A2', 0), pad(436, 375, 'B1', 1), pad(463, 148, 'B2', 1)],
+    pads: [pad(226, 158), pad(220, 452), pad(436, 375), pad(463, 148)],
     relay: {x: 962, y: 225, radius: 32},
     gates: synchronyGates,
     recordings: [
@@ -188,7 +187,6 @@ export class Game {
     this.retries = 0;
     this.traces = [];
     this.recordedFrames = [];
-    this.echoStepFrames = [];
     this.prepareShift();
   }
 
@@ -200,7 +198,6 @@ export class Game {
     this.crossedGates = this.level.gates.map(() => false);
     this.routeStep = 0;
     this.holdFrames = 0;
-    this.stepFrames = [0];
     this.updateGhosts();
     this.updateCircuits();
   }
@@ -210,7 +207,6 @@ export class Game {
     this.retries += 1;
     this.traces.length = stage;
     this.recordedFrames.length = stage;
-    this.echoStepFrames.length = stage;
     this.stage = stage;
     this.prepareShift();
     return true;
@@ -228,20 +224,8 @@ export class Game {
   }
 
   updateCircuits() {
-    this.activePads = this.level.pads.map((pad, index) => {
-      if (this.level.sharedPads) {
-        return containsPoint(pad, this.player) || this.ghosts.some(ghost => containsPoint(pad, ghost));
-      }
-
-      const {owner} = pad;
-      const point = owner === this.stage ? this.player : this.ghosts[owner];
-      if (!point || !containsPoint(pad, point)) return false;
-
-      // Replaying the route must preserve the frame on which its next pad became usable.
-      const stepFrames = owner === this.stage ? this.stepFrames : this.echoStepFrames[owner];
-      const stepIndex = this.level.recordings[owner].steps.findIndex(step => step.pad === index);
-      return this.frame >= stepFrames[stepIndex];
-    });
+    this.activePads = this.level.pads.map(pad =>
+      containsPoint(pad, this.player) || this.ghosts.some(ghost => containsPoint(pad, ghost)));
     this.openGates = this.level.gates.map(gate => gate.requires.every(index => this.activePads[index]));
   }
 
@@ -261,7 +245,6 @@ export class Game {
     this.holdFrames += 1;
     if (this.holdProgress >= step.hold) {
       this.routeStep += 1;
-      this.stepFrames.push(this.frame);
       this.holdFrames = 0;
     }
   }
@@ -314,7 +297,6 @@ export class Game {
     const remaining = this.shiftFrames + 1 - this.playerTrail.length;
     this.traces.push(this.playerTrail.concat(Array(remaining).fill(this.player)));
     this.recordedFrames.push(this.frame);
-    this.echoStepFrames.push(this.stepFrames);
     this.stage += 1;
     this.prepareShift();
     return true;
