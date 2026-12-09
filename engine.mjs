@@ -11,6 +11,7 @@ function wall(x, y, width, height, kind) {
 
 export const LEVEL = {
   id: 'first-light',
+  recordKey: '1',
   title: 'First Light',
   duration: SHIFT_SECONDS,
   width: 1040,
@@ -78,6 +79,7 @@ export const LEVELS = [
   LEVEL,
   {
     id: 'handoff',
+    recordKey: '2',
     title: 'Handoff',
     duration: 15,
     width: LEVEL.width,
@@ -97,6 +99,7 @@ export const LEVELS = [
   },
   {
     id: 'synchrony',
+    recordKey: '3',
     title: 'Synchrony',
     duration: 17,
     width: LEVEL.width,

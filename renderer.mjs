@@ -1,6 +1,8 @@
 const ACTIVE = '#b5f878';
 const ECHOES = ['#54dfef', '#c799ff'];
 const AMBER = '#ffb973';
+const POWERED = '#d1e5df';
+const UNPOWERED = '#8ea7b8';
 const TAU = Math.PI * 2;
 const FONT = 'ui-monospace, "Cascadia Code", Consolas, monospace';
 const DISTRICT_NAMES = [
@@ -9,7 +11,7 @@ const DISTRICT_NAMES = [
   ['LOAD BALANCER', 'SWITCH ROOM', 'FEEDER', 'BUSWAY', 'CORE RELAY'],
 ];
 const DISTRICT_COLORS = [
-  [ECHOES[0], ECHOES[1], ACTIVE],
+  ['#82adae', '#81a9c5', '#b0c1a8'],
   ['#ffd393', '#73e5d3', '#f7a775', '#b0ddfe'],
   ['#c5a6ff', '#81bef2', '#ef92b2', '#7cddea', '#a8ebcb'],
 ];
@@ -315,47 +317,12 @@ function paintCity(context, level, online) {
   }
 }
 
-function circuit(context, from, gate, active, color, seconds) {
-  const gateX = gate.x + gate.width / 2;
-  const gateY = gate.y + gate.height / 2;
-  let points;
-  if (gate.width <= gate.height) {
-    const side = from.x > gateX ? 1 : -1;
-    const edge = gateX + side * gate.width / 2;
-    const bend = edge + side * Math.min(38, Math.abs(edge - from.x) / 2);
-    points = [[from.x, from.y], [bend, from.y], [bend, gateY], [edge, gateY]];
-  } else {
-    const side = from.y > gateY ? 1 : -1;
-    const edge = gateY + side * gate.height / 2;
-    const bend = edge + side * Math.min(38, Math.abs(edge - from.y) / 2);
-    points = [[from.x, from.y], [from.x, bend], [gateX, bend], [gateX, edge]];
-  }
-  context.save();
-  context.lineJoin = 'round';
-  context.strokeStyle = '#060b11b9';
-  context.lineWidth = 6;
-  polyline(context, points);
-  context.stroke();
-  context.strokeStyle = active ? `${color}ad` : '#7b8d9f55';
-  context.lineWidth = 2;
-  polyline(context, points);
-  context.stroke();
-  if (active) {
-    context.strokeStyle = '#ffffffab';
-    context.lineWidth = 1.5;
-    context.setLineDash([6, 19]);
-    context.lineDashOffset = -seconds * 36;
-    context.stroke();
-  }
-  context.restore();
-}
-
-function gateDrawing(context, gate, open, color, feed, compact) {
+function gateDrawing(context, gate, open, label, compact) {
   context.save();
   const {width, height} = orientFrame(context, gate);
-  context.fillStyle = open ? `${color}15` : '#24252a';
+  context.fillStyle = open ? `${POWERED}15` : '#24252a';
   context.fillRect(2, 2, width - 4, height - 4);
-  context.strokeStyle = open ? `${color}65` : '#ffac624f';
+  context.strokeStyle = open ? `${POWERED}65` : '#ffac624f';
   context.strokeRect(2.5, 2.5, width - 5, height - 5);
   if (!open) {
     context.save();
@@ -371,40 +338,32 @@ function gateDrawing(context, gate, open, color, feed, compact) {
     context.restore();
   }
 
-  if (open) light(context, width / 2, height / 2, 44, `${color}25`);
+  if (open) light(context, width / 2, height / 2, 44, `${POWERED}25`);
   for (const offset of [2, height - 7]) {
     context.fillStyle = '#18232b';
     context.fillRect(-1, offset - 1, width + 2, 6);
-    context.fillStyle = open ? color : AMBER;
+    context.fillStyle = open ? POWERED : AMBER;
     context.fillRect(4, offset + 1, width - 8, 2);
   }
   context.restore();
   const x = gate.x + gate.width / 2;
   const y = gate.y + gate.height / 2;
-  const label = gate.label;
-  const hasFeedLabel = feed !== label;
   context.font = `700 ${compact ? 21 : 18}px ${FONT}`;
   const labelWidth = Math.max(24, Math.ceil(context.measureText(label).width) + 9);
-  const labelHeight = hasFeedLabel && compact ? 41 : hasFeedLabel ? 34 : 24;
   context.fillStyle = '#0a151d';
-  context.fillRect(x - labelWidth / 2, y - labelHeight / 2, labelWidth, labelHeight);
-  context.fillStyle = color;
+  context.fillRect(x - labelWidth / 2, y - 12, labelWidth, 24);
+  context.fillStyle = open ? POWERED : UNPOWERED;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(label, x, hasFeedLabel ? y - 5 : y + 1);
-  if (hasFeedLabel) {
-    context.font = `650 ${compact ? 16 : 13}px ${FONT}`;
-    context.fillStyle = '#c7dce4';
-    context.fillText(feed, x, y + (compact ? 11 : 9));
-  }
+  context.fillText(label, x, y + 1);
 }
 
-function tag(context, x, y, text, color, highlight) {
+function tag(context, x, y, text, color) {
   context.font = `700 12px ${FONT}`;
   const width = Math.ceil(context.measureText(text).width) + 18;
-  context.fillStyle = highlight ? '#132422ef' : '#0a131ae6';
+  context.fillStyle = '#0a131ae6';
   context.fillRect(x - width / 2, y - 10, width, 20);
-  context.strokeStyle = `${color}${highlight ? 'ad' : '65'}`;
+  context.strokeStyle = `${color}65`;
   context.lineWidth = 1;
   context.strokeRect(x - width / 2 + 0.5, y - 9.5, width - 1, 19);
   context.fillStyle = color;
@@ -413,39 +372,23 @@ function tag(context, x, y, text, color, highlight) {
   context.fillText(text, x, y + 0.5);
 }
 
-function device(context, target, {active, current, color, seconds, compact, relay = false, progress = 0}) {
+function device(context, target, {active, compact, relay = false}) {
   const { x, y, radius } = target;
-  const visibleColor = active || current ? color : '#8ea7b8';
-  if (active || current) {
-    light(context, x, y, radius * (active ? 1.9 : 1.6), `${color}${active ? '45' : '29'}`);
-  }
-  const pulse = (Math.sin(seconds * 3.2) + 1) / 2;
-  if (current && progress > 0) {
-    context.beginPath();
-    context.arc(x, y, radius + 6, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
-    context.strokeStyle = color;
-    context.lineWidth = 3;
-    context.stroke();
-  }
-  if (current && !active) {
-    ring(context, x, y, radius + 5 + pulse * 8);
-    context.strokeStyle = `${color}50`;
-    context.lineWidth = 1;
-    context.stroke();
-  }
+  const color = active ? POWERED : UNPOWERED;
+  if (active) light(context, x, y, radius * 1.9, `${color}45`);
   ring(context, x, y, radius + 3);
   context.fillStyle = '#070e16';
   context.fill();
-  context.strokeStyle = `${visibleColor}60`;
+  context.strokeStyle = `${color}60`;
   context.stroke();
   ring(context, x, y, radius - 4);
   context.fillStyle = active ? `${color}39` : '#1c2b36';
   context.fill();
-  context.strokeStyle = `${visibleColor}${active || current ? 'ee' : '8a'}`;
+  context.strokeStyle = `${color}${active ? 'ee' : '8a'}`;
   context.lineWidth = 2;
   context.stroke();
 
-  context.fillStyle = visibleColor;
+  context.fillStyle = color;
   for (let i = 0; i < 8; i++) {
     context.save();
     context.translate(x, y);
@@ -460,20 +403,20 @@ function device(context, target, {active, current, color, seconds, compact, rela
     context.closePath();
     context.fill();
   } else {
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.font = `700 ${compact ? 22 : 18}px ${FONT}`;
-    context.fillText(target.label, x, y + 1);
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.strokeRect(x - 8, y - 8, 16, 16);
+    context.fillRect(x - 3, y - 3, 6, 6);
   }
-  if (!compact) tag(context, x, y - radius - 19, relay ? 'MAIN RELAY' : `SWITCH ${target.label}`, visibleColor, current);
+  if (!compact) tag(context, x, y - radius - 19, relay ? 'MAIN RELAY' : 'SWITCH', color);
 }
 
-function echoPath(context, trace, elapsed, duration, color, preview) {
+function echoPath(context, trace, elapsed, duration, color) {
   if (!trace || trace.length < 2) return;
-  const through = preview ? trace.length - 1 : Math.min(trace.length - 1, Math.floor(elapsed / duration * (trace.length - 1)));
-  const from = preview ? 0 : Math.max(0, through - 98);
+  const through = Math.min(trace.length - 1, Math.floor(elapsed / duration * (trace.length - 1)));
+  const from = Math.max(0, through - 98);
   context.save();
-  context.strokeStyle = `${color}${preview ? '54' : '75'}`;
+  context.strokeStyle = `${color}75`;
   context.lineWidth = 2;
   context.lineCap = 'round';
   context.setLineDash([2, 8]);
@@ -525,7 +468,7 @@ function operator(context, position, color, current, index, compact) {
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = current ? '#121d16' : color;
-    context.fillText(current ? 'YOU' : ['A', 'B'][index], 0, 25.5);
+    context.fillText(current ? 'YOU' : `${index + 1}`, 0, 25.5);
   }
   context.restore();
 }
@@ -544,8 +487,6 @@ export function createRenderer(canvas, level) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let dark;
   let powered;
-  let floorMask;
-  let gateCircuits;
   let wonAt;
   let displayWidth = 0;
   let displayHeight = 0;
@@ -567,14 +508,6 @@ export function createRenderer(canvas, level) {
   function prepareScene() {
     dark = createBackdrop(canvas, level, false);
     powered = createBackdrop(canvas, level, true);
-    floorMask = new window.Path2D();
-    floorMask.rect(0, 0, level.width, level.height);
-    for (const wall of level.walls) floorMask.rect(wall.x, wall.y, wall.width, wall.height);
-    gateCircuits = level.gates.map(gate => {
-      const inputs = gate.requires.map(index => level.pads[index]);
-      const pad = inputs.at(-1);
-      return {gate, pad, color: ECHOES[pad.owner], feed: inputs.map(input => input.label).join('+')};
-    });
   }
 
   function draw(state, nowMs = window.performance.now()) {
@@ -583,7 +516,6 @@ export function createRenderer(canvas, level) {
       wonAt = undefined;
       prepareScene();
     }
-    const seconds = reducedMotion.matches ? 0 : nowMs / 1000;
     const won = state.status === 'won';
     if (won) wonAt ??= nowMs;
     else wonAt = undefined;
@@ -617,37 +549,18 @@ export function createRenderer(canvas, level) {
       }
     }
 
-    context.save();
-    context.clip(floorMask, 'evenodd');
-    gateCircuits.forEach(({gate, pad, color}, index) => circuit(context, pad, gate, won || state.openGates[index], color, seconds));
-    context.restore();
-    gateCircuits.forEach(({gate, color, feed}, index) => {
-      gateDrawing(context, gate, won || state.openGates[index], color, feed, compact);
+    level.gates.forEach((gate, index) => {
+      gateDrawing(context, gate, won || state.openGates[index], String(index + 1).padStart(2, '0'), compact);
     });
 
     for (let i = 0; i < state.ghosts.length; i++) {
-      echoPath(context, state.traces[i], state.elapsed, level.duration, ECHOES[i], state.status === 'ready');
+      echoPath(context, state.traces[i], state.elapsed, level.duration, ECHOES[i]);
     }
 
     level.pads.forEach((pad, index) => {
-      const current = !won && state.targetPad === index;
-      device(context, pad, {
-        active: won || state.activePads[index],
-        current,
-        color: current ? ACTIVE : ECHOES[pad.owner],
-        seconds,
-        compact,
-        progress: current ? state.targetProgress : 0,
-      });
+      device(context, pad, {active: won || state.activePads[index], compact});
     });
-    device(context, level.relay, {
-      active: won,
-      current: state.stage === 2 && !won,
-      color: won ? ACTIVE : AMBER,
-      seconds,
-      compact,
-      relay: true,
-    });
+    device(context, level.relay, {active: won, compact, relay: true});
 
     // Mark the common start so all three walks are easy to track.
     const { x, y } = level.spawn;
@@ -656,7 +569,7 @@ export function createRenderer(canvas, level) {
     context.lineWidth = 1.5;
     context.fillRect(x - 20, y - 20, 40, 40);
     context.strokeRect(x - 19.5, y - 19.5, 39, 39);
-    if (!compact) tag(context, x, y - 34, 'START', '#9ab9c5', false);
+    if (!compact) tag(context, x, y - 34, 'START', '#9ab9c5');
 
     for (let i = state.ghosts.length - 1; i >= 0; i--) {
       operator(context, state.ghosts[i], ECHOES[i], false, i, compact);

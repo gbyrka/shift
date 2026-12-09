@@ -1,5 +1,5 @@
-import { Game, LEVELS, STEP_SECONDS } from './engine.mjs?v=2';
-import { createRenderer } from './renderer.mjs?v=2';
+import { Game, LEVELS, STEP_SECONDS } from './engine.mjs?v=3';
+import { createRenderer } from './renderer.mjs?v=3';
 
 const game = new Game();
 const view = document.getElementById('viewport');
@@ -7,12 +7,6 @@ const renderer = createRenderer(document.getElementById('city'), game.level);
 const consolePanel = document.querySelector('.console');
 const levelSelect = document.getElementById('level-select');
 const boardName = document.getElementById('board-name');
-const range = document.getElementById('timing-range');
-const timingRows = document.getElementById('timing-rows');
-const holdMeter = document.getElementById('hold-meter');
-const holdLabel = document.getElementById('hold-label');
-const holdProgress = document.getElementById('hold-progress');
-const touchHold = document.getElementById('touch-hold');
 const nextLevel = document.getElementById('next-level');
 
 const soundButton = document.getElementById('sound');
@@ -30,9 +24,7 @@ const timeFill = document.getElementById('time-fill');
 const objectives = Array.from(document.querySelectorAll('.objective'), element => ({
   element,
   state: element.querySelector('.objective-state'),
-  text: element.querySelector('.objective-text'),
 }));
-const echoTiming = document.getElementById('echo-timing');
 const briefTitle = document.getElementById('brief-title');
 const briefBody = document.getElementById('brief-body');
 const primary = document.getElementById('primary');
@@ -53,27 +45,6 @@ const keyDirections = {
 const pressedKeys = new Set();
 const pointers = new Map();
 
-const briefings = [
-  {
-    title: 'Make the first move.',
-    ready: 'Stand on Switch A to record an echo that can hold the first gate open on your next shift.',
-    playing: 'Find Switch A, then lock your echo while standing on it.',
-    short: 'Head to Switch A.',
-  },
-  {
-    title: 'Follow your first echo.',
-    ready: 'Echo A will replay your route. When it opens Gate A, head through to Switch B.',
-    playing: 'Pass through Gate A when it opens, then lock your echo on Switch B.',
-    short: 'Get past Gate A to Switch B.',
-  },
-  {
-    title: 'Bring the city back.',
-    ready: 'With both echoes holding their switches, cross Gate B and reach the main relay.',
-    playing: 'Cross both gates and step onto the relay.',
-    short: 'Cross both gates to the relay.',
-  },
-];
-
 let paused = false;
 let lastFrame;
 let accumulator = 0;
@@ -81,7 +52,7 @@ let interfaceKey = '';
 let soundOn = false;
 let audioContext;
 let clockText = '';
-let scheduleTraces = [];
+let recordingIncomplete = false;
 let newRecord = false;
 const progressCookie = 'past_shift_progress_v1';
 const savedTimes = readTimes();
@@ -109,12 +80,10 @@ function readTimes() {
   try {
     const pair = document.cookie.split('; ').find(item => item.startsWith(progressCookie + '='));
     const source = pair ? JSON.parse(decodeURIComponent(pair.slice(progressCookie.length + 1))) : null;
-    return Object.fromEntries(LEVELS.flatMap((level, index) => {
-      const key = String(index + 1);
-      const time = source?.[key];
-      const maximum = Math.round(level.duration * 3 * 1000);
-      return Number.isInteger(time) && time > 0 && time <= maximum ? [[key, time]] : [];
-    }));
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+    // Save keys are permanent per level. Keep records for levels outside this build too.
+    return Object.fromEntries(Object.entries(source).filter(([key, time]) =>
+      /^[1-9]\d*$/.test(key) && Number.isSafeInteger(time) && time > 0));
   } catch {
     return {};
   }
@@ -122,7 +91,7 @@ function readTimes() {
 
 function updateLevels() {
   levelButtons.forEach(({ button, record }, index) => {
-    const best = savedTimes[index + 1];
+    const best = savedTimes[LEVELS[index].recordKey];
     if (index === game.levelIndex) button.setAttribute('aria-current', 'true');
     else button.removeAttribute('aria-current');
     button.toggleAttribute('data-cleared', Boolean(best));
@@ -131,7 +100,7 @@ function updateLevels() {
 }
 
 function saveTime() {
-  const key = game.levelIndex + 1;
+  const key = game.level.recordKey;
   const elapsed = Math.round(game.runTime * 1000);
   // A second tab may have recorded a faster result or cleared a different level.
   for (const [level, time] of Object.entries(readTimes())) {
@@ -195,10 +164,6 @@ function stateName() {
   return paused ? 'paused' : game.status;
 }
 
-function padName(index) {
-  return game.level.pads[index].label;
-}
-
 function updateReadout() {
   const { duration } = game.level;
   const remaining = Math.max(0, duration - game.elapsed);
@@ -210,111 +175,13 @@ function updateReadout() {
     timeFill.style.transform = `scaleX(${remaining / duration})`;
     consolePanel.dataset.urgent = String(remaining <= 3 && game.status !== 'won');
   }
-  const step = game.level.recordings[game.stage]?.steps[game.routeStep];
-  holdMeter.hidden = touchHold.hidden = !step?.hold || game.status !== 'playing';
-  if (!holdMeter.hidden) {
-    holdProgress.max = touchHold.max = step.hold;
-    holdProgress.value = touchHold.value = game.holdProgress;
-    const label = `Hold ${padName(step.pad)} · ${game.holdProgress.toFixed(1)} / ${step.hold.toFixed(1)} s`;
-    if (holdLabel.textContent !== label) holdLabel.textContent = label;
-  }
-  if (!echoTiming.hidden) timingRows.style.setProperty('--playhead', `${game.elapsed / duration * 100}%`);
-}
-
-function intervalsOnPad(trace, pad, activeFrom) {
-  const intervals = [];
-  let start = null;
-  const radiusSquared = pad.radius ** 2;
-  for (let frame = activeFrom; frame < trace.length; frame++) {
-    const point = trace[frame];
-    const inside = (point.x - pad.x) ** 2 + (point.y - pad.y) ** 2 <= radiusSquared;
-    if (inside && start === null) start = frame;
-    if (!inside && start !== null) {
-      intervals.push([start * STEP_SECONDS, frame * STEP_SECONDS]);
-      start = null;
-    }
-  }
-  if (start !== null) intervals.push([start * STEP_SECONDS, game.level.duration]);
-  return intervals;
-}
-
-function updateEchoTiming() {
-  if (scheduleTraces.length === game.traces.length &&
-      scheduleTraces.every((trace, index) => trace === game.traces[index])) return;
-
-  scheduleTraces = [...game.traces];
-  echoTiming.hidden = scheduleTraces.length === 0;
-  range.textContent = `0–${game.level.duration} s`;
-  timingRows.replaceChildren();
-  for (const [index, trace] of scheduleTraces.entries()) {
-    for (const [step, { pad: padIndex }] of game.level.recordings[index].steps.entries()) {
-      const name = padName(padIndex);
-      const activeFrom = game.echoStepFrames[index][step];
-      const intervals = intervalsOnPad(trace, game.level.pads[padIndex], activeFrom);
-      const row = document.createElement('div');
-      row.className = 'timing-row';
-      row.dataset.echo = index === 0 ? 'A' : 'B';
-      const label = document.createElement('span');
-      label.textContent = name;
-      label.setAttribute('aria-label', `Switch ${name}`);
-      const track = document.createElement('div');
-      track.className = 'timing-track';
-      track.setAttribute('aria-hidden', 'true');
-      for (const [start, end] of intervals) {
-        const interval = document.createElement('i');
-        interval.style.left = `${start / game.level.duration * 100}%`;
-        interval.style.width = `${(end - start) / game.level.duration * 100}%`;
-        track.append(interval);
-      }
-      const times = intervals.map(([start, end]) => `${start.toFixed(1)}–${end.toFixed(1)}`);
-      const timeLabel = document.createElement('span');
-      timeLabel.className = 'timing-label';
-      timeLabel.textContent = times.at(-1) ?? '—';
-      row.title = `Echo on Switch ${name}: ${times.join(', ')} s`;
-      row.append(label, track, timeLabel);
-      timingRows.append(row);
-    }
-  }
-}
-
-function getBriefing(stage) {
-  if (game.levelIndex === 0) return briefings[stage];
-  if (stage === 2) {
-    return {
-      title: 'Follow the echoes.',
-      ready: 'Use each opening to get through the rooms in order. Check the echo schedule if you need to wait.',
-      playing: 'Cross the gates while the echoes hold them open, then step onto the relay.',
-      short: 'Follow the echoes to the relay.',
-    };
-  }
-  const recording = game.level.recordings[stage];
-  const route = recording.steps;
-  const current = route[game.routeStep];
-  const name = padName(current.pad);
-  const routeText = route.map(step => padName(step.pad)).join(' → ');
-  const hold = current.hold;
-  const finalHold = `Stand on Switch ${name} and lock your echo there.`;
-  const timedHold = `Stand on Switch ${name} for at least ${hold?.toFixed(1)} seconds, then move on.`;
-  const start = route[0];
-  const firstInstruction = start.hold
-    ? `Hold ${padName(start.pad)} for at least ${start.hold.toFixed(1)} seconds before moving on.`
-    : finalHold;
-  const gates = recording.gates?.map(index => game.level.gates[index].label).join(' and ');
-  const gateLabel = recording.gates?.length === 1 ? 'Gate' : 'Gates';
-  const approach = gates ? `Follow Echo A through ${gateLabel} ${gates}. ` : '';
-  return {
-    title: `Record Echo ${stage === 0 ? 'A' : 'B'}.`,
-    ready: `${approach}Route ${routeText}. ${firstInstruction}`,
-    playing: hold ? timedHold : finalHold,
-    short: hold ? `Hold ${name} for ${hold.toFixed(1)} s.` : `Reach and lock Switch ${name}.`,
-  };
 }
 
 function updateInterface() {
   updateReadout();
   const status = stateName();
-  const { stage, canCommit } = game;
-  const key = [game.levelIndex, status, stage, game.routeStep, canCommit, game.openGates.join(), game.attempts, game.retries].join('|');
+  const { stage } = game;
+  const key = [game.levelIndex, status, stage, recordingIncomplete].join('|');
   if (key === interfaceKey) return;
   interfaceKey = key;
 
@@ -322,11 +189,8 @@ function updateInterface() {
   const won = status === 'won';
   const ready = status === 'ready';
   const shift = stage + 1;
-  const briefing = getBriefing(stage);
   view.dataset.state = status;
   view.dataset.level = String(game.levelIndex + 1);
-  view.dataset.routeStep = String(game.routeStep);
-  view.dataset.gates = game.openGates.map(Number).join('');
   boardName.textContent = game.level.title;
   view.dataset.stage = String(shift);
   shiftNumber.textContent = String(shift).padStart(2, '0');
@@ -336,34 +200,27 @@ function updateInterface() {
   for (const [index, objective] of objectives.entries()) {
     const locked = index < stage;
     const active = index === stage && !won;
-    const route = game.level.recordings[index]?.steps;
-    const powered = won || (playing && Boolean(route?.some(step => game.activePads[step.pad])));
-    objective.text.textContent = route
-      ? (route.length === 1 ? `Hold Switch ${padName(route[0].pad)}` : route.map(step => padName(step.pad)).join(' → '))
-      : 'Reach the relay';
     objective.element.toggleAttribute('data-locked', locked);
-    objective.element.toggleAttribute('data-powered', powered);
     if (active) objective.element.setAttribute('aria-current', 'step');
     else objective.element.removeAttribute('aria-current');
-    objective.state.textContent = won ? 'Online' : powered ? 'Active' : locked ? 'Recorded' : active ? 'Next' : 'Waiting';
+    objective.state.textContent = won ? 'Done' : locked ? 'Recorded' : active ? 'Current' : 'Waiting';
   }
 
-  updateEchoTiming();
-
-  let title = briefing.title;
-  let description = ready ? briefing.ready : briefing.playing;
-  let short = briefing.short;
+  const recording = stage < game.level.recordings.length;
+  let title = recording ? `Record Echo ${shift}.` : 'Bring the city back.';
+  let description = recording
+    ? 'Your next shift will replay this recording.'
+    : 'Reach the main relay with both echoes in play.';
+  let short = recording ? `Record Echo ${shift}.` : 'Restore power.';
   let action = `Start shift ${shift}`;
   let banner = '';
 
   if (playing) {
-    if (canCommit) {
-      title = 'Echo ready to lock.';
-      description = 'Lock it here so it holds the switch for the rest of the shift.';
-      short = 'Lock your echo here.';
-      action = 'Lock echo';
-    } else {
-      action = stage === 2 ? 'Reach the relay' : `Find Switch ${padName(game.targetPad)}`;
+    action = recording ? 'Lock echo' : 'Restore power';
+    if (recordingIncomplete) {
+      title = 'Recording incomplete.';
+      description = 'Keep exploring while there’s still time.';
+      short = 'Recording incomplete.';
     }
   } else if (status === 'paused') {
     title = 'Shift paused.';
@@ -373,8 +230,8 @@ function updateInterface() {
     banner = 'Paused';
   } else if (status === 'timeout') {
     title = 'Time ran out.';
-    description = stage === 0 ? 'Retry and complete the switch route before time runs out.' :
-      'Retry this shift, or redo the previous one to change when its echo opens the gates.';
+    description = stage === 0 ? 'Try another approach.' :
+      'Try this shift again or change an earlier recording.';
     short = 'Time ran out.';
     action = 'Retry shift';
     banner = 'Time’s up';
@@ -391,7 +248,7 @@ function updateInterface() {
   briefBody.textContent = description;
   touchObjective.textContent = short;
   primary.textContent = touchPrimary.textContent = action;
-  primary.disabled = touchPrimary.disabled = playing && !canCommit;
+  primary.disabled = touchPrimary.disabled = playing && !recording;
   pauseButton.disabled = touchPause.disabled = !playing && !paused;
   touchPause.textContent = paused ? 'Resume' : 'Pause';
   pauseButton.dataset.paused = String(paused);
@@ -422,11 +279,18 @@ function syncAction(sound) {
 function act() {
   switch (stateName()) {
     case 'ready':
+      recordingIncomplete = false;
       game.start();
       syncAction('start');
       break;
     case 'playing':
-      if (game.commit()) syncAction('lock');
+      if (game.commit()) {
+        recordingIncomplete = false;
+        syncAction('lock');
+      } else if (game.stage < game.level.recordings.length) {
+        recordingIncomplete = true;
+        updateInterface();
+      }
       break;
     case 'paused':
       paused = false;
@@ -443,6 +307,7 @@ function act() {
 
 function retry(stage = game.stage) {
   paused = false;
+  recordingIncomplete = false;
   game.retry(stage);
   syncAction();
 }
@@ -450,6 +315,7 @@ function retry(stage = game.stage) {
 function reset() {
   paused = false;
   newRecord = false;
+  recordingIncomplete = false;
   game.reset();
   syncAction();
 }
@@ -459,6 +325,7 @@ function selectLevel(index) {
   game.selectLevel(index);
   paused = false;
   newRecord = false;
+  recordingIncomplete = false;
   clockText = '';
   updateLevels();
   syncAction();
@@ -572,6 +439,8 @@ function tick(now) {
     }
     updateInterface();
   }
+  const gates = game.openGates.map(Number).join('');
+  if (view.dataset.gates !== gates) view.dataset.gates = gates;
   renderer.draw(game, now);
   requestAnimationFrame(tick);
 }

@@ -16,8 +16,8 @@
   <link rel="canonical" href="https://mod-it.games/shift/">
   <title>Past Shift · A time-loop puzzle</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="module" src="app.mjs?v=2"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="module" src="app.mjs?v=3"></script>
 </head>
 <body>
   <main class="shell">
@@ -34,6 +34,7 @@
     </header>
 
     <nav class="level-select" id="level-select" aria-label="Select a level"></nav>
+    <p class="levels-coming-soon">More levels coming soon</p>
 
     <div class="game-layout">
       <section class="board panel" aria-label="City grid">
@@ -51,8 +52,8 @@
         <div class="board-footer">
           <div class="legend" aria-label="Player colors">
             <span><i class="you"></i>You</span>
-            <span><i class="echo-one"></i>Echo A</span>
-            <span><i class="echo-two"></i>Echo B</span>
+            <span><i class="echo-one"></i>Echo 1</span>
+            <span><i class="echo-two"></i>Echo 2</span>
           </div>
           <div class="key-hint" id="keyboard-hint"><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move <span class="hint-divider"></span> <kbd>Space</kbd> Act</div>
         </div>
@@ -72,35 +73,26 @@
 
         <ol class="objectives" id="objectives" aria-label="Shift objectives">
           <li class="objective" data-stage="0" aria-current="step">
-            <span class="objective-code" aria-hidden="true">A</span>
-            <span class="objective-text">Hold Switch A</span>
+            <span class="objective-code" aria-hidden="true">1</span>
+            <span class="objective-text">Record Echo 1</span>
             <span class="objective-state" aria-hidden="true">Next</span>
           </li>
           <li class="objective" data-stage="1">
-            <span class="objective-code" aria-hidden="true">B</span>
-            <span class="objective-text">Hold Switch B</span>
+            <span class="objective-code" aria-hidden="true">2</span>
+            <span class="objective-text">Record Echo 2</span>
             <span class="objective-state" aria-hidden="true">Waiting</span>
           </li>
           <li class="objective" data-stage="2">
-            <span class="objective-code" aria-hidden="true">R</span>
-            <span class="objective-text">Reach the relay</span>
+            <span class="objective-code" aria-hidden="true">3</span>
+            <span class="objective-text">Restore power</span>
             <span class="objective-state" aria-hidden="true">Waiting</span>
           </li>
         </ol>
 
-        <div class="echo-timing" id="echo-timing" hidden>
-          <div class="timing-heading"><span class="caption">Echo schedule</span><span id="timing-range"></span></div>
-          <div id="timing-rows"></div>
-        </div>
-
         <div class="console-actions">
           <div class="briefing" id="briefing" aria-live="polite">
-            <h2 id="brief-title">Make the first move.</h2>
-            <p id="brief-body">Stand on Switch A to record an echo that can hold the first gate open on your next shift.</p>
-          </div>
-          <div class="hold-meter" id="hold-meter" hidden>
-            <label id="hold-label" for="hold-progress"></label>
-            <progress id="hold-progress" value="0" max="1"></progress>
+            <h2 id="brief-title">Record your first shift.</h2>
+            <p id="brief-body">Your next shift will replay this recording.</p>
           </div>
           <div class="action-row">
             <button type="button" class="button primary" id="primary">Start shift 1</button>
@@ -123,8 +115,7 @@
           <button type="button" class="button direction right" data-direction="right" aria-label="Move right">→</button>
         </div>
         <div class="touch-actions">
-          <p id="touch-objective">Head to Switch A.</p>
-          <progress id="touch-hold" aria-label="Hold progress" value="0" max="1" hidden></progress>
+          <p id="touch-objective">Record Echo 1.</p>
           <button type="button" class="button primary" id="touch-primary">Start shift 1</button>
           <div class="touch-secondary">
             <button type="button" class="text-button" id="touch-retry" disabled>Retry shift</button>
@@ -146,8 +137,8 @@
       <form method="dialog"><button class="button subtle" type="submit" autofocus>Close</button></form>
     </div>
     <p>Restore power in three shifts. Your first two shifts record echoes that replay your moves at exactly the same times in later shifts.</p>
-    <p>Pressure plates keep their gates open while held. On later levels, plates belong to Echo A or B. Follow the route for your shift and wait until the hold meter fills before moving on. The echo schedule shows when each gate can be opened.</p>
-    <p>Use <kbd>WASD</kbd>, the arrow keys or touch to move. <kbd>Space</kbd> starts a shift or locks an echo on its final plate. <kbd>R</kbd> retries the active shift. Use “Redo previous shift” to change the timing of an earlier recording.</p>
+    <p>Experiment with the pressure plates. Watch how the gates respond as you and your echoes move around the city.</p>
+    <p>Use <kbd>WASD</kbd>, the arrow keys or touch to move. <kbd>Space</kbd> starts a shift or attempts to lock the current recording. <kbd>R</kbd> retries the active shift. Use “Redo previous shift” to change the timing of an earlier recording.</p>
     <p>Your best time adds the time played in the two saved recordings and the final shift.</p>
   </dialog>
   <noscript><p class="noscript">Past Shift needs JavaScript to run.</p></noscript>
