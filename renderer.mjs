@@ -1,10 +1,18 @@
-import {SHIFT_SECONDS} from './engine.mjs';
-
 const ACTIVE = '#b5f878';
 const ECHOES = ['#54dfef', '#c799ff'];
 const AMBER = '#ffb973';
 const TAU = Math.PI * 2;
 const FONT = 'ui-monospace, "Cascadia Code", Consolas, monospace';
+const DISTRICT_NAMES = [
+  ['WEST BLOCK', 'SERVICE YARD', 'RELAY DISTRICT'],
+  ['INTAKE', 'LINE CONTROL', 'TRANSFER YARD', 'SUBSTATION'],
+  ['LOAD BALANCER', 'SWITCH ROOM', 'FEEDER', 'BUSWAY', 'CORE RELAY'],
+];
+const DISTRICT_COLORS = [
+  [ECHOES[0], ECHOES[1], ACTIVE],
+  ['#ffd393', '#73e5d3', '#f7a775', '#b0ddfe'],
+  ['#c5a6ff', '#81bef2', '#ef92b2', '#7cddea', '#a8ebcb'],
+];
 
 function ring(context, x, y, radius) {
   context.beginPath();
@@ -33,26 +41,44 @@ function noise(seed) {
   };
 }
 
+function orientFrame(context, rectangle) {
+  context.translate(rectangle.x, rectangle.y);
+  if (rectangle.width <= rectangle.height) return rectangle;
+  context.translate(rectangle.width, 0);
+  context.rotate(Math.PI / 2);
+  return {width: rectangle.height, height: rectangle.width};
+}
+
 function precincts(level) {
-  const first = level.gates[0];
-  const second = level.gates[1];
-  return [
-    { start: 0, end: first.x, name: 'WEST BLOCK', color: ECHOES[0] },
-    { start: first.x + first.width, end: second.x, name: 'SERVICE YARD', color: ECHOES[1] },
-    { start: second.x + second.width, end: level.width, name: 'RELAY DISTRICT', color: ACTIVE },
-  ];
+  const gates = level.gates.filter(gate => gate.width <= gate.height).sort((a, b) => a.x - b.x);
+  const style = Math.max(0, Math.min(DISTRICT_NAMES.length - 1, gates.length - 2));
+  const names = DISTRICT_NAMES[style];
+  const colors = DISTRICT_COLORS[style];
+  return [...gates, {x: level.width}].map((gate, index) => ({
+    start: index ? gates[index - 1].x + gates[index - 1].width : 0,
+    end: gate.x,
+    name: names[index] ?? '',
+    color: colors[index % colors.length],
+  })).filter(district => district.end - district.start > 20);
 }
 
 function utilityLines(context, level, online) {
   for (const {start, end, color} of precincts(level)) {
-    const left = start + 35;
-    const right = end - 37;
-    const layout = [
+    const inset = Math.min(35, (end - start) / 5);
+    const left = start + inset;
+    const right = end - inset - 2;
+    const original = [
       [[left, 22], [left, 218], [left + 17, 235], [right, 235]],
       [[right, 42], [right, 189], [right - 36, 225], [right - 36, 286], [right, 322], [right, 550]],
       [[left, 560], [left, 368], [left + 26, 342], [right, 342]],
       [[left + 20, 539], [left + 37, 556], [right - 26, 556], [right, 582]],
     ];
+    const newLayout = [
+      [[left, 20], [left, 70], [right - 10, 70], [right, 80], [right, 500], [right - 10, 510], [left, 510]],
+      [[right, 580], [right, 550], [left + 10, 550], [left, 540], [left, 330]],
+      [[left, 117], [left, 208], [left + 10, 218], [right, 218]],
+    ];
+    const layout = level.gates.length === 2 ? original : newLayout;
     for (const route of layout) {
       context.lineWidth = online ? 7 : 4;
       context.strokeStyle = online ? `${color}26` : '#101e29';
@@ -73,7 +99,7 @@ function utilityLines(context, level, online) {
 function paintStreets(context, level, online) {
   const { width, height } = level;
   const random = noise(870);
-  context.fillStyle = '#0a131a';
+  context.fillStyle = ['#0a131a', '#151712', '#11131f'][Math.max(0, Math.min(2, level.gates.length - 2))];
   context.fillRect(0, 0, width, height);
 
   for (const district of precincts(level)) {
@@ -91,6 +117,13 @@ function paintStreets(context, level, online) {
     context.font = `600 10px ${FONT}`;
     context.textAlign = 'center';
     context.fillText(district.name, (start + end) / 2, height - 26);
+    if (level.gates.length > 2) {
+      const mid = (start + end) / 2;
+      context.fillStyle = `${color}69`;
+      context.fillText(district.name, mid, 34);
+      context.fillStyle = `${color}22`;
+      context.fillRect(start + 14, 43, end - start - 28, 1);
+    }
     context.textAlign = 'left';
   }
 
@@ -114,21 +147,24 @@ function paintStreets(context, level, online) {
     context.fillRect(x, y, 1 + random() * 2, 1);
   }
 
-  // Pavement includes recessed seams and striped junctions at the two gates.
+  // Pavement includes recessed seams and striped junctions at each gate.
   for (const gate of level.gates) {
-    const y = gate.y + gate.height / 2;
+    context.save();
+    const {width: gateWidth, height: gateHeight} = orientFrame(context, gate);
+    const y = gateHeight / 2;
     context.fillStyle = '#25303956';
-    context.fillRect(gate.x - 41, y - 28, gate.width + 82, 56);
+    context.fillRect(-41, y - 28, gateWidth + 82, 56);
     context.strokeStyle = '#91adb331';
     for (const d of [-27, 27]) {
-      polyline(context, [[gate.x - 41, y + d], [gate.x + gate.width + 41, y + d]]);
+      polyline(context, [[-41, y + d], [gateWidth + 41, y + d]]);
       context.stroke();
     }
     for (let offset = -21; offset < 22; offset += 9) {
       context.fillStyle = '#76949e34';
-      context.fillRect(gate.x - 39, y + offset, 21, 4);
-      context.fillRect(gate.x + gate.width + 18, y + offset, 21, 4);
+      context.fillRect(-39, y + offset, 21, 4);
+      context.fillRect(gateWidth + 18, y + offset, 21, 4);
     }
+    context.restore();
   }
 
   const vignette = context.createRadialGradient(width / 2, height / 2, 125, width / 2, height / 2, width * 0.65);
@@ -240,21 +276,23 @@ function fillBuilding(context, wall, index, online) {
 }
 
 function paintBarrier(context, wall, online) {
-  const { x, y, width, height } = wall;
+  context.save();
+  const {width, height} = orientFrame(context, wall);
   context.fillStyle = '#00000051';
-  context.fillRect(x + 6, y + 3, width, height);
+  context.fillRect(6, 3, width, height);
   context.fillStyle = '#101b23';
-  context.fillRect(x, y, width, height);
+  context.fillRect(0, 0, width, height);
   context.strokeStyle = '#63727e65';
-  context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+  context.strokeRect(0.5, 0.5, width - 1, height - 1);
   context.fillStyle = '#32434d';
-  context.fillRect(x + 4, y + 3, width - 8, height - 6);
+  context.fillRect(4, 3, width - 8, height - 6);
   context.fillStyle = '#111c27';
-  context.fillRect(x + 7, y + 7, width - 14, height - 14);
+  context.fillRect(7, 7, width - 14, height - 14);
   context.fillStyle = online ? '#54dfef92' : '#ffb97353';
   for (let offset = 14; offset < height - 9; offset += 24) {
-    context.fillRect(x + 8, y + offset, width - 16, 1);
+    context.fillRect(8, offset, width - 16, 1);
   }
+  context.restore();
 }
 
 function paintCity(context, level, online) {
@@ -278,9 +316,20 @@ function paintCity(context, level, online) {
 }
 
 function circuit(context, from, gate, active, color, seconds) {
+  const gateX = gate.x + gate.width / 2;
   const gateY = gate.y + gate.height / 2;
-  const bendX = gate.x - 38;
-  const points = [[from.x + from.radius * 0.83, from.y], [bendX, from.y], [bendX, gateY], [gate.x, gateY]];
+  let points;
+  if (gate.width <= gate.height) {
+    const side = from.x > gateX ? 1 : -1;
+    const edge = gateX + side * gate.width / 2;
+    const bend = edge + side * Math.min(38, Math.abs(edge - from.x) / 2);
+    points = [[from.x, from.y], [bend, from.y], [bend, gateY], [edge, gateY]];
+  } else {
+    const side = from.y > gateY ? 1 : -1;
+    const edge = gateY + side * gate.height / 2;
+    const bend = edge + side * Math.min(38, Math.abs(edge - from.y) / 2);
+    points = [[from.x, from.y], [from.x, bend], [gateX, bend], [gateX, edge]];
+  }
   context.save();
   context.lineJoin = 'round';
   context.strokeStyle = '#060b11b9';
@@ -301,40 +350,53 @@ function circuit(context, from, gate, active, color, seconds) {
   context.restore();
 }
 
-function gateDrawing(context, gate, open, color, label) {
-  const { x, y, width, height } = gate;
+function gateDrawing(context, gate, open, color, feed, compact) {
   context.save();
+  const {width, height} = orientFrame(context, gate);
   context.fillStyle = open ? `${color}15` : '#24252a';
-  context.fillRect(x + 2, y + 2, width - 4, height - 4);
+  context.fillRect(2, 2, width - 4, height - 4);
   context.strokeStyle = open ? `${color}65` : '#ffac624f';
-  context.strokeRect(x + 2.5, y + 2.5, width - 5, height - 5);
+  context.strokeRect(2.5, 2.5, width - 5, height - 5);
   if (!open) {
+    context.save();
     context.beginPath();
-    context.rect(x + 3, y + 6, width - 6, height - 12);
+    context.rect(3, 6, width - 6, height - 12);
     context.clip();
     context.strokeStyle = '#f0a94c59';
     context.lineWidth = 2;
     for (let stripe = -width; stripe < height; stripe += 9) {
-      polyline(context, [[x, y + stripe], [x + width, y + stripe + width]]);
+      polyline(context, [[0, stripe], [width, stripe + width]]);
       context.stroke();
     }
+    context.restore();
   }
-  context.restore();
 
-  if (open) light(context, x + width / 2, y + height / 2, 44, `${color}25`);
+  if (open) light(context, width / 2, height / 2, 44, `${color}25`);
   for (const offset of [2, height - 7]) {
     context.fillStyle = '#18232b';
-    context.fillRect(x - 1, y + offset - 1, width + 2, 6);
+    context.fillRect(-1, offset - 1, width + 2, 6);
     context.fillStyle = open ? color : AMBER;
-    context.fillRect(x + 4, y + offset + 1, width - 8, 2);
+    context.fillRect(4, offset + 1, width - 8, 2);
   }
+  context.restore();
+  const x = gate.x + gate.width / 2;
+  const y = gate.y + gate.height / 2;
+  const label = gate.label;
+  const hasFeedLabel = feed !== label;
+  context.font = `700 ${compact ? 21 : 18}px ${FONT}`;
+  const labelWidth = Math.max(24, Math.ceil(context.measureText(label).width) + 9);
+  const labelHeight = hasFeedLabel && compact ? 41 : hasFeedLabel ? 34 : 24;
   context.fillStyle = '#0a151d';
-  context.fillRect(x + 2, y + height / 2 - 12, width - 4, 24);
+  context.fillRect(x - labelWidth / 2, y - labelHeight / 2, labelWidth, labelHeight);
   context.fillStyle = color;
-  context.font = `700 18px ${FONT}`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(label, x + width / 2, y + height / 2 + 1);
+  context.fillText(label, x, hasFeedLabel ? y - 5 : y + 1);
+  if (hasFeedLabel) {
+    context.font = `650 ${compact ? 16 : 13}px ${FONT}`;
+    context.fillStyle = '#c7dce4';
+    context.fillText(feed, x, y + (compact ? 11 : 9));
+  }
 }
 
 function tag(context, x, y, text, color, highlight) {
@@ -351,13 +413,20 @@ function tag(context, x, y, text, color, highlight) {
   context.fillText(text, x, y + 0.5);
 }
 
-function device(context, target, label, active, current, color, seconds, compact, relay = false) {
+function device(context, target, {active, current, color, seconds, compact, relay = false, progress = 0}) {
   const { x, y, radius } = target;
   const visibleColor = active || current ? color : '#8ea7b8';
   if (active || current) {
     light(context, x, y, radius * (active ? 1.9 : 1.6), `${color}${active ? '45' : '29'}`);
   }
   const pulse = (Math.sin(seconds * 3.2) + 1) / 2;
+  if (current && progress > 0) {
+    context.beginPath();
+    context.arc(x, y, radius + 6, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
+    context.strokeStyle = color;
+    context.lineWidth = 3;
+    context.stroke();
+  }
   if (current && !active) {
     ring(context, x, y, radius + 5 + pulse * 8);
     context.strokeStyle = `${color}50`;
@@ -393,18 +462,18 @@ function device(context, target, label, active, current, color, seconds, compact
   } else {
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.font = `700 18px ${FONT}`;
-    context.fillText(label, x, y + 1);
+    context.font = `700 ${compact ? 22 : 18}px ${FONT}`;
+    context.fillText(target.label, x, y + 1);
   }
-  if (!compact) tag(context, x, y - radius - 19, relay ? 'MAIN RELAY' : `SWITCH ${label}`, visibleColor, current);
+  if (!compact) tag(context, x, y - radius - 19, relay ? 'MAIN RELAY' : `SWITCH ${target.label}`, visibleColor, current);
 }
 
-function echoPath(context, trace, elapsed, color) {
+function echoPath(context, trace, elapsed, duration, color, preview) {
   if (!trace || trace.length < 2) return;
-  const through = Math.min(trace.length - 1, Math.floor(elapsed / SHIFT_SECONDS * (trace.length - 1)));
-  const from = Math.max(0, through - 98);
+  const through = preview ? trace.length - 1 : Math.min(trace.length - 1, Math.floor(elapsed / duration * (trace.length - 1)));
+  const from = preview ? 0 : Math.max(0, through - 98);
   context.save();
-  context.strokeStyle = `${color}75`;
+  context.strokeStyle = `${color}${preview ? '54' : '75'}`;
   context.lineWidth = 2;
   context.lineCap = 'round';
   context.setLineDash([2, 8]);
@@ -456,7 +525,7 @@ function operator(context, position, color, current, index, compact) {
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = current ? '#121d16' : color;
-    context.fillText(current ? 'YOU' : `${index + 1}`, 0, 25.5);
+    context.fillText(current ? 'YOU' : ['A', 'B'][index], 0, 25.5);
   }
   context.restore();
 }
@@ -471,10 +540,12 @@ function createBackdrop(canvas, level, online) {
 
 export function createRenderer(canvas, level) {
   const context = canvas.getContext('2d', { alpha: false });
-  const dark = createBackdrop(canvas, level, false);
-  const powered = createBackdrop(canvas, level, true);
   const window = canvas.ownerDocument.defaultView;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let dark;
+  let powered;
+  let floorMask;
+  let gateCircuits;
   let wonAt;
   let displayWidth = 0;
   let displayHeight = 0;
@@ -493,7 +564,25 @@ export function createRenderer(canvas, level) {
   observer.observe(canvas);
   resize();
 
+  function prepareScene() {
+    dark = createBackdrop(canvas, level, false);
+    powered = createBackdrop(canvas, level, true);
+    floorMask = new window.Path2D();
+    floorMask.rect(0, 0, level.width, level.height);
+    for (const wall of level.walls) floorMask.rect(wall.x, wall.y, wall.width, wall.height);
+    gateCircuits = level.gates.map(gate => {
+      const inputs = gate.requires.map(index => level.pads[index]);
+      const pad = inputs.at(-1);
+      return {gate, pad, color: ECHOES[pad.owner], feed: inputs.map(input => input.label).join('+')};
+    });
+  }
+
   function draw(state, nowMs = window.performance.now()) {
+    if (!dark || state.level !== level) {
+      level = state.level;
+      wonAt = undefined;
+      prepareScene();
+    }
     const seconds = reducedMotion.matches ? 0 : nowMs / 1000;
     const won = state.status === 'won';
     if (won) wonAt ??= nowMs;
@@ -528,22 +617,37 @@ export function createRenderer(canvas, level) {
       }
     }
 
-    for (let i = 0; i < level.gates.length; i++) {
-      const color = ECHOES[i];
-      const active = won || state.activePads[i];
-      circuit(context, level.pads[i], level.gates[i], active, color, seconds);
-      gateDrawing(context, level.gates[i], won || state.openGates[i], color, i === 0 ? 'A' : 'B');
-    }
+    context.save();
+    context.clip(floorMask, 'evenodd');
+    gateCircuits.forEach(({gate, pad, color}, index) => circuit(context, pad, gate, won || state.openGates[index], color, seconds));
+    context.restore();
+    gateCircuits.forEach(({gate, color, feed}, index) => {
+      gateDrawing(context, gate, won || state.openGates[index], color, feed, compact);
+    });
 
     for (let i = 0; i < state.ghosts.length; i++) {
-      echoPath(context, state.traces[i], state.elapsed, ECHOES[i]);
+      echoPath(context, state.traces[i], state.elapsed, level.duration, ECHOES[i], state.status === 'ready');
     }
 
-    for (let i = 0; i < level.pads.length; i++) {
-      const color = state.stage === i ? ACTIVE : ECHOES[i];
-      device(context, level.pads[i], i === 0 ? 'A' : 'B', won || state.activePads[i], state.stage === i && !won, color, seconds, compact);
-    }
-    device(context, level.relay, '', won, state.stage === 2 && !won, won ? ACTIVE : AMBER, seconds, compact, true);
+    level.pads.forEach((pad, index) => {
+      const current = !won && state.targetPad === index;
+      device(context, pad, {
+        active: won || state.activePads[index],
+        current,
+        color: current ? ACTIVE : ECHOES[pad.owner],
+        seconds,
+        compact,
+        progress: current ? state.targetProgress : 0,
+      });
+    });
+    device(context, level.relay, {
+      active: won,
+      current: state.stage === 2 && !won,
+      color: won ? ACTIVE : AMBER,
+      seconds,
+      compact,
+      relay: true,
+    });
 
     // Mark the common start so all three walks are easy to track.
     const { x, y } = level.spawn;

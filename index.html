@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#091012">
-  <meta name="description" content="Restore power to a city in three 12-second shifts. Your past selves are your only teammates.">
+  <meta name="description" content="Restore power across three time-loop puzzles. Your past selves are your only teammates.">
   <meta property="og:title" content="Past Shift">
   <meta property="og:description" content="A time-loop puzzle. Your past selves are your only teammates.">
   <meta property="og:type" content="website">
@@ -16,8 +16,8 @@
   <link rel="canonical" href="https://mod-it.games/shift/">
   <title>Past Shift · A time-loop puzzle</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.mjs"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="app.mjs?v=2"></script>
 </head>
 <body>
   <main class="shell">
@@ -33,14 +33,16 @@
       </div>
     </header>
 
+    <nav class="level-select" id="level-select" aria-label="Select a level"></nav>
+
     <div class="game-layout">
       <section class="board panel" aria-label="City grid">
         <div class="board-header">
-          <div class="board-name"><span class="grid-icon" aria-hidden="true"></span> City grid</div>
+          <div class="board-name"><span class="grid-icon" aria-hidden="true"></span> <span id="board-name">First Light</span></div>
           <div class="network" id="network" data-status="offline"><span aria-hidden="true"></span> <b id="network-label">Blackout</b></div>
         </div>
         <div class="viewport" id="viewport" data-state="ready" tabindex="0" aria-label="Game board" aria-describedby="keyboard-hint">
-          <canvas id="city" width="1040" height="600" role="img" aria-label="Overhead view of the city, with two floor switches and a main relay."></canvas>
+          <canvas id="city" width="1040" height="600" role="img" aria-label="Overhead view of the city’s pressure plates, gates, and main relay."></canvas>
           <div class="board-banner" id="board-banner" hidden aria-hidden="true">
             <span id="banner-title"></span>
           </div>
@@ -87,23 +89,18 @@
         </ol>
 
         <div class="echo-timing" id="echo-timing" hidden>
-          <div class="timing-heading"><span class="caption">Echo holds</span><span>0–12 s</span></div>
-          <div class="timing-row" data-echo="0" hidden>
-            <span>Echo A</span>
-            <div class="timing-track" aria-hidden="true"><i></i></div>
-            <span class="timing-label"></span>
-          </div>
-          <div class="timing-row" data-echo="1" hidden>
-            <span>Echo B</span>
-            <div class="timing-track" aria-hidden="true"><i></i></div>
-            <span class="timing-label"></span>
-          </div>
+          <div class="timing-heading"><span class="caption">Echo schedule</span><span id="timing-range"></span></div>
+          <div id="timing-rows"></div>
         </div>
 
         <div class="console-actions">
           <div class="briefing" id="briefing" aria-live="polite">
             <h2 id="brief-title">Make the first move.</h2>
             <p id="brief-body">Stand on Switch A to record an echo that can hold the first gate open on your next shift.</p>
+          </div>
+          <div class="hold-meter" id="hold-meter" hidden>
+            <label id="hold-label" for="hold-progress"></label>
+            <progress id="hold-progress" value="0" max="1"></progress>
           </div>
           <div class="action-row">
             <button type="button" class="button primary" id="primary">Start shift 1</button>
@@ -113,6 +110,7 @@
             <button type="button" class="text-button" id="retry" disabled>Retry shift</button>
             <button type="button" class="text-button" id="rewind" hidden>Redo previous shift</button>
             <button type="button" class="text-button" id="restart" disabled>Reset run</button>
+            <button type="button" class="text-button next-level" id="next-level" hidden>Next level →</button>
           </div>
         </div>
       </aside>
@@ -126,6 +124,7 @@
         </div>
         <div class="touch-actions">
           <p id="touch-objective">Head to Switch A.</p>
+          <progress id="touch-hold" aria-label="Hold progress" value="0" max="1" hidden></progress>
           <button type="button" class="button primary" id="touch-primary">Start shift 1</button>
           <div class="touch-secondary">
             <button type="button" class="text-button" id="touch-retry" disabled>Retry shift</button>
@@ -146,13 +145,10 @@
       <h2 id="instructions-title">How to play</h2>
       <form method="dialog"><button class="button subtle" type="submit" autofocus>Close</button></form>
     </div>
-    <p>Restore the city’s power in three 12-second shifts. An echo replays your previous route from the start of each shift.</p>
-    <ol>
-      <li><strong>Lock Switch A.</strong> Stand on it and lock your echo. It stays there for the rest of the shift.</li>
-      <li><strong>Lock Switch B.</strong> Let Echo A open the first gate, then go through and lock the second switch.</li>
-      <li><strong>Reach the relay.</strong> Let both echoes open the route to the main relay.</li>
-    </ol>
-    <p>Use <kbd>WASD</kbd>, the arrow keys or the touch controls to move. <kbd>Space</kbd> starts a shift or locks an echo when you’re on a switch. <kbd>R</kbd> retries the current shift and keeps your earlier echoes.</p>
+    <p>Restore power in three shifts. Your first two shifts record echoes that replay your moves at exactly the same times in later shifts.</p>
+    <p>Pressure plates keep their gates open while held. On later levels, plates belong to Echo A or B. Follow the route for your shift and wait until the hold meter fills before moving on. The echo schedule shows when each gate can be opened.</p>
+    <p>Use <kbd>WASD</kbd>, the arrow keys or touch to move. <kbd>Space</kbd> starts a shift or locks an echo on its final plate. <kbd>R</kbd> retries the active shift. Use “Redo previous shift” to change the timing of an earlier recording.</p>
+    <p>Your best time adds the time played in the two saved recordings and the final shift.</p>
   </dialog>
   <noscript><p class="noscript">Past Shift needs JavaScript to run.</p></noscript>
 </body>
