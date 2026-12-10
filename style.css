@@ -172,16 +172,32 @@ canvas { display: block; width: 100%; height: 100%; }
   .viewport { flex: 1; min-height: 0; }
 }
 
+.dpad, .dpad .direction {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 @media (pointer: coarse), (max-width: 730px) {
   .touch-controls { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 15px; padding: 8px 12px; }
   .dpad { display: grid; grid-template-columns: repeat(3, 43px); grid-template-areas: ". up ." "left down right"; gap: 4px; }
-  .direction { width: 43px; min-height: 42px; padding: 0; background: #1b282b; color: var(--text); font-size: 1.16rem; touch-action: none; user-select: none; }
+  .direction { display: grid; place-items: center; width: 43px; min-height: 42px; padding: 0; background: #1b282b; color: var(--text); }
+  .direction::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-top: 2px solid currentColor;
+    border-right: 2px solid currentColor;
+    transform: translate(var(--arrow-x, 0), var(--arrow-y, 0)) rotate(var(--arrow-angle));
+    pointer-events: none;
+  }
   .direction:active, .direction[data-held="true"] { background: var(--accent); color: #121a10; }
   .direction:disabled { color: #8c9b9e; }
-  .up { grid-area: up; }
-  .left { grid-area: left; }
-  .down { grid-area: down; }
-  .right { grid-area: right; }
+  .up { grid-area: up; --arrow-angle: -45deg; --arrow-y: 2px; }
+  .left { grid-area: left; --arrow-angle: 225deg; --arrow-x: 2px; }
+  .down { grid-area: down; --arrow-angle: 135deg; --arrow-y: -2px; }
+  .right { grid-area: right; --arrow-angle: 45deg; --arrow-x: -2px; }
   .touch-actions { justify-self: stretch; min-width: 0; }
   .touch-actions p { margin: 0 0 5px; color: #bac8ca; font-size: .73rem; }
   .touch-actions .primary { min-height: 44px; }

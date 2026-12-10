@@ -36,7 +36,8 @@ const touchPrimary = document.getElementById('touch-primary');
 const touchRetry = document.getElementById('touch-retry');
 const touchPause = document.getElementById('touch-pause');
 const touchObjective = document.getElementById('touch-objective');
-const directionButtons = [...document.querySelectorAll('[data-direction]')];
+const dpad = document.querySelector('.dpad');
+const directionButtons = [...dpad.querySelectorAll('[data-direction]')];
 
 const keyDirections = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -381,6 +382,11 @@ window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
+
+// A held direction is game input, including when Safari interprets it as a long press.
+for (const type of ['contextmenu', 'selectstart']) {
+  dpad.addEventListener(type, event => event.preventDefault());
+}
 
 for (const button of directionButtons) {
   button.addEventListener('pointerdown', event => {
